@@ -3,6 +3,8 @@ name: Build Android APK
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -31,11 +33,13 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run tests
-        run: flutter test
+      - name: Run analyzer & tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
 
       - name: Build Android APK
-        run: flutter build apk --release
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }}
 
       - name: Upload PassPrint APK
         uses: actions/upload-artifact@v4
@@ -45,9 +49,10 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: PassPrint Latest APK
-          body: Direct APK download for PassPrint (35x45 mm India Passport on A4).
+          tag_name: v1.0.${{ github.run_number }}
+          name: PassPrint v1.0.${{ github.run_number }}
+          body: Direct APK download for PassPrint v1.0.${{ github.run_number }} (35x45 mm India Passport on A4).
           files: build/app/outputs/flutter-apk/app-release.apk

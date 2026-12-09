@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:passprint/app_updater.dart';
 import 'package:passprint/main.dart';
 import 'package:passprint/sheet_pdf.dart';
 
@@ -37,6 +38,13 @@ void main() {
     ]);
     expect(bytes.length, greaterThan(100));
     expect(utf8.decode(bytes.sublist(0, 5)), '%PDF-');
+  });
+
+  test('isNewerVersion compares semver tags accurately', () {
+    expect(isNewerVersion('v1.0.12', '1.0.0'), isTrue);
+    expect(isNewerVersion('v1.1.0', '1.0.99'), isTrue);
+    expect(isNewerVersion('v1.0.12', '1.0.12'), isFalse);
+    expect(isNewerVersion('v1.0.5', '1.0.12'), isFalse);
   });
 
   testWidgets('PassPrintApp renders main controls', (tester) async {

@@ -4,6 +4,7 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'app_updater.dart';
 import 'sheet_pdf.dart';
 
 void main() {
@@ -41,6 +42,29 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
   final ImagePicker _picker = ImagePicker();
   final List<PhotoItem> _photos = [];
   String? _busyAction;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdates(silent: true));
+  }
+
+  Future<void> _checkUpdates({required bool silent}) async {
+    final update = await checkForAppUpdate();
+    if (!mounted) return;
+    if (update == null) {
+      if (!silent) {
+        _showMessage('PassPrint is already up to date.');
+      }
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UpdateDialog(update: update),
+    );
+  }
 
   Future<Uint8List?> _pickAndCropBytes(ImageSource source) async {
     final picked = await _picker.pickImage(
@@ -168,13 +192,23 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'PassPrint',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF111827),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'PassPrint',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Check for updates',
+                    onPressed: () => _checkUpdates(silent: false),
+                    icon: const Icon(Icons.system_update_alt, color: Color(0xFF2563EB)),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               const Text(
@@ -559,6 +593,81 @@ class _StepperButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog({required this.update});
+
+  final AppUpdateInfo update;
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  bool _downloading = false;
+  double? _progress;
+  String? _error;
+
+  Future<void> _startUpdate() async {
+    setState(() {
+      _downloading = true;
+      _error = null;
+      _progress = 0;
+    });
+
+    try {
+      await downloadAndInstallApk(widget.update.downloadUrl, (p) {
+        if (mounted) setState(() => _progress = p);
+      });
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _error = 'Update failed: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = _progress != null ? '${(_progress! * 100).round()}%' : '';
+    return AlertDialog(
+      title: Text('Update Available (${widget.update.tagName})'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('A newer version of PassPrint is ready to download and install.'),
+          if (_downloading) ...[
+            const SizedBox(height: 16),
+            LinearProgressIndicator(value: _progress),
+            if (pct.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text('Downloading... $pct', textAlign: TextAlign.center),
+            ],
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: Color(0xFFDC2626))),
+          ],
+        ],
+      ),
+      actions: [
+        if (!_downloading)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Later'),
+          ),
+        ElevatedButton(
+          onPressed: _downloading ? null : _startUpdate,
+          child: Text(_downloading ? 'Downloading...' : 'Update Now'),
+        ),
+      ],
     );
   }
 }

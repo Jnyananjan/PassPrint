@@ -4,6 +4,9 @@
 
 # PassPrint
 
+[![Build Android APK](https://github.com/Jnyananjan/PassPrint/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Jnyananjan/PassPrint/actions/workflows/build-apk.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Jnyananjan/PassPrint?label=APK%20Release)](https://github.com/Jnyananjan/PassPrint/releases/latest)
+
 Print exact **35 × 45 mm** (India passport size) photos on an **A4** sheet directly from your Android phone — 100% offline, with crisp cutting guides even for a single photo.
 
 ## Why PassPrint?
