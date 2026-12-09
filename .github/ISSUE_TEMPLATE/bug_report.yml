@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a bug or printing/sizing issue in PassPrint
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! **Do not** attach personal passport photos, secrets, or sensitive documents.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open PassPrint
+        2. Choose photo and set count to ...
+        3. Tap Print Now / Save PDF
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device, Android version & app version
+      placeholder: "e.g., Pixel 7, Android 14, PassPrint 1.0.0"
+    validations:
+      required: true

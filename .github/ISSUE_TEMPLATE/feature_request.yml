@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement for PassPrint
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the use case (e.g., another passport standard or paper size).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Keep in mind PassPrint aims to stay simple and parent-friendly.
+    validations:
+      required: true
