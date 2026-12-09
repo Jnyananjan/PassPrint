@@ -10,15 +10,31 @@ final Uint8List _tinyPng = base64Decode(
 );
 
 void main() {
-  test('paginatePhotos splits counts into 25-per-A4-page chunks', () {
-    expect(paginatePhotos(0), [1]);
-    expect(paginatePhotos(1), [1]);
-    expect(paginatePhotos(25), [25]);
-    expect(paginatePhotos(27), [25, 2]);
+  test('paginatePhotoIndices combines multiple photos and splits at 25/page', () {
+    expect(paginatePhotoIndices(const []), isEmpty);
+
+    final pages = paginatePhotoIndices([
+      PhotoItem(bytes: _tinyPng, copies: 2),
+      PhotoItem(bytes: _tinyPng, copies: 3),
+    ]);
+    expect(pages, [
+      [0, 0, 1, 1, 1],
+    ]);
+
+    final overflow = paginatePhotoIndices([
+      PhotoItem(bytes: _tinyPng, copies: 24),
+      PhotoItem(bytes: _tinyPng, copies: 3),
+    ]);
+    expect(overflow.length, 2);
+    expect(overflow[0].length, 25);
+    expect(overflow[1], [1, 1]);
   });
 
-  test('buildPassportA4Pdf builds valid PDF bytes for 1 photo', () async {
-    final bytes = await buildPassportA4Pdf(_tinyPng, 1);
+  test('buildPassportA4Pdf builds valid PDF bytes for multiple photos', () async {
+    final bytes = await buildPassportA4Pdf([
+      PhotoItem(bytes: _tinyPng, copies: 1),
+      PhotoItem(bytes: _tinyPng, copies: 2),
+    ]);
     expect(bytes.length, greaterThan(100));
     expect(utf8.decode(bytes.sublist(0, 5)), '%PDF-');
   });

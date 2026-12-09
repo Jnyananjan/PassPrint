@@ -13,31 +13,47 @@ class PassportSpec {
   static const int maxPerPage = columns * rows; // 25 per A4 sheet
 }
 
-/// Splits a requested photo count into per-page counts (max 25 per A4 sheet).
-List<int> paginatePhotos(int totalCount) {
-  final safeCount = totalCount < 1 ? 1 : totalCount;
-  final pages = <int>[];
-  var remaining = safeCount;
+class PhotoItem {
+  const PhotoItem({required this.bytes, this.copies = 1});
 
-  while (remaining > 0) {
-    final onThisPage = remaining > PassportSpec.maxPerPage
-        ? PassportSpec.maxPerPage
-        : remaining;
-    pages.add(onThisPage);
-    remaining -= onThisPage;
+  final Uint8List bytes;
+  final int copies;
+
+  PhotoItem copyWith({Uint8List? bytes, int? copies}) {
+    return PhotoItem(
+      bytes: bytes ?? this.bytes,
+      copies: copies ?? this.copies,
+    );
+  }
+}
+
+/// Expands [items] into pages of item indices (max 25 photos per A4 sheet).
+List<List<int>> paginatePhotoIndices(List<PhotoItem> items) {
+  final expanded = <int>[];
+  for (var i = 0; i < items.length; i++) {
+    final safeCopies = items[i].copies < 1 ? 1 : items[i].copies;
+    for (var c = 0; c < safeCopies; c++) {
+      expanded.add(i);
+    }
+  }
+
+  if (expanded.isEmpty) return const [];
+
+  final pages = <List<int>>[];
+  for (var start = 0; start < expanded.length; start += PassportSpec.maxPerPage) {
+    final end = (start + PassportSpec.maxPerPage).clamp(0, expanded.length);
+    pages.add(expanded.sublist(start, end));
   }
   return pages;
 }
 
 /// Builds a print-ready A4 PDF with exact 35x45 mm cells and cut guidelines.
 /// Even a single photo gets full cut borders and corner crop marks.
-Future<Uint8List> buildPassportA4Pdf(
-  Uint8List imageBytes,
-  int totalCount,
-) async {
+Future<Uint8List> buildPassportA4Pdf(List<PhotoItem> items) async {
   final doc = pw.Document(title: 'PassPrint 35x45mm A4');
-  final photo = pw.MemoryImage(imageBytes);
-  final pages = paginatePhotos(totalCount);
+  // Create one MemoryImage per unique photo so repeated copies share PDF bytes.
+  final images = items.map((item) => pw.MemoryImage(item.bytes)).toList();
+  final pages = paginatePhotoIndices(items);
 
   const mm = PdfPageFormat.mm;
   const photoW = PassportSpec.photoWidthMm * mm;
@@ -46,7 +62,7 @@ Future<Uint8List> buildPassportA4Pdf(
   const gapY = PassportSpec.gapYMm * mm;
   const margin = PassportSpec.pageMarginMm * mm;
 
-  for (final countOnPage in pages) {
+  for (final pageIndices in pages) {
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -55,10 +71,10 @@ Future<Uint8List> buildPassportA4Pdf(
           return pw.Wrap(
             spacing: gapX,
             runSpacing: gapY,
-            children: List.generate(
-              countOnPage,
-              (_) => _buildPassportCell(photo, photoW, photoH),
-            ),
+            children: [
+              for (final idx in pageIndices)
+                _buildPassportCell(images[idx], photoW, photoH),
+            ],
           );
         },
       ),
