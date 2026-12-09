@@ -1,4 +1,11 @@
+<p align="center">
+  <img src="assets/banner.png" alt="PassPrint — 35 × 45 mm Passport Photos on A4 • Offline Android App" width="100%" />
+</p>
+
 # PassPrint
+
+[![Build Android APK](https://github.com/Jnyananjan/PassPrint/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Jnyananjan/PassPrint/actions/workflows/build-apk.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Jnyananjan/PassPrint?label=APK%20Release)](https://github.com/Jnyananjan/PassPrint/releases/latest)
 
 Print exact **35 × 45 mm** (India passport size) photos on an **A4** sheet directly from your Android phone — 100% offline, with crisp cutting guides even for a single photo.
 
@@ -6,8 +13,8 @@ Print exact **35 × 45 mm** (India passport size) photos on an **A4** sheet dire
 
 Printing passport photos at home usually means resizing images on a PC for every photo. PassPrint is built with large, simple controls so anyone (including parents) can:
 
-1. **Choose or take a photo** and crop it to the locked `35:45` aspect ratio.
-2. **Pick how many photos** you need (`1` to `100`, defaulting to `1`, with quick presets `1, 4, 6, 8, 12, 25`).
+1. **Choose or take one or more photos** and crop each to the locked `35:45` aspect ratio.
+2. **Set copies per photo** (`1` to `100` each, defaulting to `1`, with quick presets `1, 4, 6, 8, 12`) — combine multiple people's photos on the same A4 sheet.
 3. **Print Now** via Android's native print system, or **Save / Share PDF** as a high-resolution A4 PDF (`210 × 297 mm`, up to 25 photos per page).
 4. **Cut accurately** using the dashed borders and corner crop marks drawn around every photo (including single-photo prints).
 
