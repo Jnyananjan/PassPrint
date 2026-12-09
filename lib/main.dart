@@ -42,6 +42,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
   final ImagePicker _picker = ImagePicker();
   final PageController _pageController = PageController();
   final List<PhotoItem> _photos = [];
+  int _skipSlots = 0;
   int _currentPage = 0;
   String? _busyAction;
 
@@ -74,20 +75,14 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
     );
   }
 
-  Future<Uint8List?> _pickAndCropBytes(ImageSource source) async {
-    final picked = await _picker.pickImage(
-      source: source,
-      imageQuality: 100,
-    );
-    if (picked == null) return null;
-
+  Future<Uint8List?> _cropFile(String sourcePath) async {
     final cropped = await ImageCropper().cropImage(
-      sourcePath: picked.path,
+      sourcePath: sourcePath,
       aspectRatio: const CropAspectRatio(ratioX: 35, ratioY: 45),
-      compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 95,
-      maxWidth: 900,
-      maxHeight: 1157,
+      compressFormat: ImageCompressFormat.png,
+      compressQuality: 100,
+      maxWidth: 1200,
+      maxHeight: 1543,
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Passport (35 × 45 mm)',
@@ -105,9 +100,19 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
   Future<void> _addPhoto(ImageSource source) async {
     try {
       setState(() => _busyAction = 'pick');
-      final bytes = await _pickAndCropBytes(source);
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 100,
+      );
+      if (picked == null) return;
+
+      final bytes = await _cropFile(picked.path);
       if (bytes == null || !mounted) return;
-      setState(() => _photos.add(PhotoItem(bytes: bytes, copies: 1)));
+      setState(() {
+        _photos.add(
+          PhotoItem(bytes: bytes, originalPath: picked.path, copies: 1),
+        );
+      });
     } catch (e) {
       if (!mounted) return;
       _showMessage('Could not load photo: $e');
@@ -116,17 +121,17 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
     }
   }
 
-  Future<void> _replacePhoto(int index, ImageSource source) async {
+  Future<void> _recropPhoto(int index) async {
     try {
       setState(() => _busyAction = 'pick');
-      final bytes = await _pickAndCropBytes(source);
+      final bytes = await _cropFile(_photos[index].originalPath);
       if (bytes == null || !mounted) return;
       setState(() {
         _photos[index] = _photos[index].copyWith(bytes: bytes);
       });
     } catch (e) {
       if (!mounted) return;
-      _showMessage('Could not load photo: $e');
+      _showMessage('Could not crop photo: $e');
     } finally {
       if (mounted) setState(() => _busyAction = null);
     }
@@ -150,10 +155,11 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
 
     try {
       setState(() => _busyAction = 'print');
+      final skip = _skipSlots;
       await Printing.layoutPdf(
         name: 'PassPrint_35x45_A4.pdf',
         format: PdfPageFormat.a4,
-        onLayout: (_) => buildPassportA4Pdf(snapshot),
+        onLayout: (_) => buildPassportA4Pdf(snapshot, skipSlots: skip),
       );
     } catch (e) {
       if (!mounted) return;
@@ -169,7 +175,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
 
     try {
       setState(() => _busyAction = 'pdf');
-      final pdfBytes = await buildPassportA4Pdf(snapshot);
+      final pdfBytes = await buildPassportA4Pdf(snapshot, skipSlots: _skipSlots);
       await Printing.sharePdf(
         bytes: pdfBytes,
         filename: 'PassPrint_35x45_A4.pdf',
@@ -188,7 +194,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = paginatePhotoIndices(_photos);
+    final pages = paginatePhotoIndices(_photos, skipSlots: _skipSlots);
     final activePage = pages.isEmpty ? 0 : _currentPage.clamp(0, pages.length - 1);
     final totalPhotos = _photos.fold<int>(0, (sum, item) => sum + item.copies);
     final isBusy = _busyAction != null;
@@ -254,7 +260,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                           copyOptions: _copyOptions,
                           disabled: isBusy,
                           onChangeCopies: (val) => _setCopies(i, val),
-                          onReplace: () => _replacePhoto(i, ImageSource.gallery),
+                          onReplace: () => _recropPhoto(i),
                           onRemove: () => _removePhoto(i),
                         ),
                         if (i < _photos.length - 1) const Divider(height: 20),
@@ -303,7 +309,43 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                       )
                     : null,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    DropdownButtonFormField<int>(
+                      initialValue: _skipSlots,
+                      isDense: true,
+                      decoration: InputDecoration(
+                        labelText: 'Start printing from (skip already-cut slots)',
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      items: List.generate(
+                        PassportSpec.maxPerPage,
+                        (slot) => DropdownMenuItem<int>(
+                          value: slot,
+                          child: Text(
+                            slot == 0
+                                ? 'Slot 1 (new A4 sheet)'
+                                : 'Slot ${slot + 1} (skip $slot used)',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      onChanged: isBusy
+                          ? null
+                          : (val) {
+                              if (val != null) setState(() => _skipSlots = val);
+                            },
+                    ),
+                    const SizedBox(height: 12),
                     AspectRatio(
                       aspectRatio: 210 / 297,
                       child: PageView.builder(
@@ -331,7 +373,29 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                               ),
                               itemCount: pageIndices.isEmpty ? 1 : pageIndices.length,
                               itemBuilder: (context, idx) {
-                                final hasPhoto = pageIndices.isNotEmpty;
+                                final slotIdx =
+                                    pageIndices.isEmpty ? -1 : pageIndices[idx];
+                                if (slotIdx < 0) {
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      border: Border.all(
+                                        color: const Color(0xFFE5E7EB),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: pageIndices.isEmpty
+                                        ? null
+                                        : const Text(
+                                            'Used',
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              color: Color(0xFF9CA3AF),
+                                            ),
+                                          ),
+                                  );
+                                }
                                 return Container(
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFF3F4F6),
@@ -340,12 +404,10 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                                       width: 1,
                                     ),
                                   ),
-                                  child: hasPhoto
-                                      ? Image.memory(
-                                          _photos[pageIndices[idx]].bytes,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : null,
+                                  child: Image.memory(
+                                    _photos[slotIdx].bytes,
+                                    fit: BoxFit.cover,
+                                  ),
                                 );
                               },
                             ),
@@ -412,7 +474,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Tip: In the print screen, choose A4 paper and "Actual size" (100%) so each photo prints at exact 35×45 mm.',
+                'Tip: In the print screen, choose A4, Glossy Photo Paper, Best/High quality, and Actual size (100%).',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
               ),
