@@ -14,30 +14,51 @@ class PassportSpec {
 }
 
 class PhotoItem {
-  const PhotoItem({required this.bytes, this.copies = 1});
+  const PhotoItem({
+    required this.bytes,
+    required this.originalPath,
+    this.copies = 1,
+  });
 
   final Uint8List bytes;
+  final String originalPath;
   final int copies;
 
-  PhotoItem copyWith({Uint8List? bytes, int? copies}) {
+  PhotoItem copyWith({
+    Uint8List? bytes,
+    String? originalPath,
+    int? copies,
+  }) {
     return PhotoItem(
       bytes: bytes ?? this.bytes,
+      originalPath: originalPath ?? this.originalPath,
       copies: copies ?? this.copies,
     );
   }
 }
 
-/// Expands [items] into pages of item indices (max 25 photos per A4 sheet).
-List<List<int>> paginatePhotoIndices(List<PhotoItem> items) {
-  final expanded = <int>[];
+/// Expands [items] into pages of item indices (max 25 slots per A4 sheet).
+/// Any [skipSlots] (0..24) at the start of Page 1 are represented as `-1`
+/// so users can reuse a partially cut A4 glossy sheet.
+List<List<int>> paginatePhotoIndices(
+  List<PhotoItem> items, {
+  int skipSlots = 0,
+}) {
+  final safeSkip = skipSlots.clamp(0, PassportSpec.maxPerPage - 1);
+  final expanded = <int>[
+    for (var s = 0; s < safeSkip; s++) -1,
+  ];
+
+  var hasPhotos = false;
   for (var i = 0; i < items.length; i++) {
+    hasPhotos = true;
     final safeCopies = items[i].copies < 1 ? 1 : items[i].copies;
     for (var c = 0; c < safeCopies; c++) {
       expanded.add(i);
     }
   }
 
-  if (expanded.isEmpty) return const [];
+  if (!hasPhotos) return const [];
 
   final pages = <List<int>>[];
   for (var start = 0; start < expanded.length; start += PassportSpec.maxPerPage) {
@@ -49,11 +70,14 @@ List<List<int>> paginatePhotoIndices(List<PhotoItem> items) {
 
 /// Builds a print-ready A4 PDF with exact 35x45 mm cells and cut guidelines.
 /// Even a single photo gets full cut borders and corner crop marks.
-Future<Uint8List> buildPassportA4Pdf(List<PhotoItem> items) async {
+Future<Uint8List> buildPassportA4Pdf(
+  List<PhotoItem> items, {
+  int skipSlots = 0,
+}) async {
   final doc = pw.Document(title: 'PassPrint 35x45mm A4');
   // Create one MemoryImage per unique photo so repeated copies share PDF bytes.
   final images = items.map((item) => pw.MemoryImage(item.bytes)).toList();
-  final pages = paginatePhotoIndices(items);
+  final pages = paginatePhotoIndices(items, skipSlots: skipSlots);
 
   const mm = PdfPageFormat.mm;
   const photoW = PassportSpec.photoWidthMm * mm;
@@ -61,6 +85,7 @@ Future<Uint8List> buildPassportA4Pdf(List<PhotoItem> items) async {
   const gapX = PassportSpec.gapXMm * mm;
   const gapY = PassportSpec.gapYMm * mm;
   const margin = PassportSpec.pageMarginMm * mm;
+  const pad = 1.2 * mm;
 
   for (final pageIndices in pages) {
     doc.addPage(
@@ -73,7 +98,9 @@ Future<Uint8List> buildPassportA4Pdf(List<PhotoItem> items) async {
             runSpacing: gapY,
             children: [
               for (final idx in pageIndices)
-                _buildPassportCell(images[idx], photoW, photoH),
+                idx < 0
+                    ? pw.SizedBox(width: photoW + pad * 2, height: photoH + pad * 2)
+                    : _buildPassportCell(images[idx], photoW, photoH),
             ],
           );
         },

@@ -15,16 +15,24 @@ void main() {
     expect(paginatePhotoIndices(const []), isEmpty);
 
     final pages = paginatePhotoIndices([
-      PhotoItem(bytes: _tinyPng, copies: 2),
-      PhotoItem(bytes: _tinyPng, copies: 3),
+      PhotoItem(bytes: _tinyPng, originalPath: 'a.jpg', copies: 2),
+      PhotoItem(bytes: _tinyPng, originalPath: 'b.jpg', copies: 3),
     ]);
     expect(pages, [
       [0, 0, 1, 1, 1],
     ]);
 
+    final skipped = paginatePhotoIndices(
+      [PhotoItem(bytes: _tinyPng, originalPath: 'a.jpg', copies: 2)],
+      skipSlots: 2,
+    );
+    expect(skipped, [
+      [-1, -1, 0, 0],
+    ]);
+
     final overflow = paginatePhotoIndices([
-      PhotoItem(bytes: _tinyPng, copies: 24),
-      PhotoItem(bytes: _tinyPng, copies: 3),
+      PhotoItem(bytes: _tinyPng, originalPath: 'a.jpg', copies: 24),
+      PhotoItem(bytes: _tinyPng, originalPath: 'b.jpg', copies: 3),
     ]);
     expect(overflow.length, 2);
     expect(overflow[0].length, 25);
@@ -33,9 +41,9 @@ void main() {
 
   test('buildPassportA4Pdf builds valid PDF bytes for multiple photos', () async {
     final bytes = await buildPassportA4Pdf([
-      PhotoItem(bytes: _tinyPng, copies: 1),
-      PhotoItem(bytes: _tinyPng, copies: 2),
-    ]);
+      PhotoItem(bytes: _tinyPng, originalPath: 'a.jpg', copies: 1),
+      PhotoItem(bytes: _tinyPng, originalPath: 'b.jpg', copies: 2),
+    ], skipSlots: 2);
     expect(bytes.length, greaterThan(100));
     expect(utf8.decode(bytes.sublist(0, 5)), '%PDF-');
   });
