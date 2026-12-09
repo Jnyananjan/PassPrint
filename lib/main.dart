@@ -37,11 +37,19 @@ class PassPrintHomePage extends StatefulWidget {
 }
 
 class _PassPrintHomePageState extends State<PassPrintHomePage> {
-  static const List<int> _presets = [1, 4, 6, 8, 12];
+  static const List<int> _copyOptions = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 
   final ImagePicker _picker = ImagePicker();
+  final PageController _pageController = PageController();
   final List<PhotoItem> _photos = [];
+  int _currentPage = 0;
   String? _busyAction;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -181,7 +189,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
   @override
   Widget build(BuildContext context) {
     final pages = paginatePhotoIndices(_photos);
-    final firstPageIndices = pages.isEmpty ? const <int>[] : pages.first;
+    final activePage = pages.isEmpty ? 0 : _currentPage.clamp(0, pages.length - 1);
     final totalPhotos = _photos.fold<int>(0, (sum, item) => sum + item.copies);
     final isBusy = _busyAction != null;
 
@@ -195,13 +203,26 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'PassPrint',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF111827),
-                    ),
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          width: 38,
+                          height: 38,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'PassPrint',
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
+                    ],
                   ),
                   IconButton(
                     tooltip: 'Check for updates',
@@ -230,7 +251,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         _PhotoItemRow(
                           index: i,
                           item: _photos[i],
-                          presets: _presets,
+                          copyOptions: _copyOptions,
                           disabled: isBusy,
                           onChangeCopies: (val) => _setCopies(i, val),
                           onReplace: () => _replacePhoto(i, ImageSource.gallery),
@@ -245,6 +266,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         Expanded(
                           child: _BigButton(
                             label: _photos.isEmpty ? 'Choose Photo' : '+ Add Photo',
+                            icon: Icons.photo_library_outlined,
                             color: const Color(0xFF2563EB),
                             onPressed:
                                 isBusy ? null : () => _addPhoto(ImageSource.gallery),
@@ -254,6 +276,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         Expanded(
                           child: _BigButton(
                             label: 'Take Photo',
+                            icon: Icons.camera_alt_outlined,
                             color: const Color(0xFF1F2937),
                             onPressed:
                                 isBusy ? null : () => _addPhoto(ImageSource.camera),
@@ -266,7 +289,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               ),
               const SizedBox(height: 14),
 
-              // Step 2: Live A4 Sheet Preview
+              // Step 2: Live A4 Sheet Preview (swipeable when > 25 photos)
               _SectionCard(
                 title: '2. A4 Sheet Preview (with cut lines)',
                 trailing: pages.isNotEmpty
@@ -279,45 +302,94 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         ),
                       )
                     : null,
-                child: AspectRatio(
-                  aspectRatio: 210 / 297,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFD1D5DB)),
-                    ),
-                    child: GridView.builder(
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: PassportSpec.columns,
-                        crossAxisSpacing: 5,
-                        mainAxisSpacing: 5,
-                        childAspectRatio: 35 / 45,
+                child: Column(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 210 / 297,
+                      child: PageView.builder(
+                        controller: _pageController,
+                        itemCount: pages.isEmpty ? 1 : pages.length,
+                        onPageChanged: (page) => setState(() => _currentPage = page),
+                        itemBuilder: (context, pageIdx) {
+                          final pageIndices =
+                              pages.isEmpty ? const <int>[] : pages[pageIdx];
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFD1D5DB)),
+                            ),
+                            child: GridView.builder(
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: PassportSpec.columns,
+                                crossAxisSpacing: 5,
+                                mainAxisSpacing: 5,
+                                childAspectRatio: 35 / 45,
+                              ),
+                              itemCount: pageIndices.isEmpty ? 1 : pageIndices.length,
+                              itemBuilder: (context, idx) {
+                                final hasPhoto = pageIndices.isNotEmpty;
+                                return Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF3F4F6),
+                                    border: Border.all(
+                                      color: const Color(0xFF6B7280),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: hasPhoto
+                                      ? Image.memory(
+                                          _photos[pageIndices[idx]].bytes,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : null,
+                                );
+                              },
+                            ),
+                          );
+                        },
                       ),
-                      itemCount: firstPageIndices.isEmpty ? 1 : firstPageIndices.length,
-                      itemBuilder: (context, idx) {
-                        final hasPhoto = firstPageIndices.isNotEmpty;
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF3F4F6),
-                            border: Border.all(
-                              color: const Color(0xFF6B7280),
-                              width: 1,
+                    ),
+                    if (pages.length > 1) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            onPressed: activePage > 0
+                                ? () => _pageController.previousPage(
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOut,
+                                    )
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          Text(
+                            'Page ${activePage + 1} of ${pages.length} (swipe)',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4B5563),
                             ),
                           ),
-                          child: hasPhoto
-                              ? Image.memory(
-                                  _photos[firstPageIndices[idx]].bytes,
-                                  fit: BoxFit.cover,
-                                )
-                              : null,
-                        );
-                      },
-                    ),
-                  ),
+                          IconButton(
+                            onPressed: activePage < pages.length - 1
+                                ? () => _pageController.nextPage(
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOut,
+                                    )
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -325,6 +397,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               // Step 3: Print / Save PDF
               _BigButton(
                 label: 'Print Now',
+                icon: Icons.print_outlined,
                 color: const Color(0xFF2563EB),
                 loading: _busyAction == 'print',
                 onPressed: _photos.isEmpty || isBusy ? null : _handlePrint,
@@ -332,6 +405,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               const SizedBox(height: 10),
               _BigButton(
                 label: 'Save / Share PDF',
+                icon: Icons.picture_as_pdf_outlined,
                 color: const Color(0xFF059669),
                 loading: _busyAction == 'pdf',
                 onPressed: _photos.isEmpty || isBusy ? null : _handleSavePdf,
@@ -354,7 +428,7 @@ class _PhotoItemRow extends StatelessWidget {
   const _PhotoItemRow({
     required this.index,
     required this.item,
-    required this.presets,
+    required this.copyOptions,
     required this.disabled,
     required this.onChangeCopies,
     required this.onReplace,
@@ -363,7 +437,7 @@ class _PhotoItemRow extends StatelessWidget {
 
   final int index;
   final PhotoItem item;
-  final List<int> presets;
+  final List<int> copyOptions;
   final bool disabled;
   final ValueChanged<int> onChangeCopies;
   final VoidCallback onReplace;
@@ -371,14 +445,18 @@ class _PhotoItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final options = copyOptions.contains(item.copies)
+        ? copyOptions
+        : ([...copyOptions, item.copies]..sort());
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             Container(
-              width: 64,
-              height: 82,
+              width: 56,
+              height: 72,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: const Color(0xFFD1D5DB)),
@@ -387,85 +465,102 @@ class _PhotoItemRow extends StatelessWidget {
               child: Image.memory(item.bytes, fit: BoxFit.cover),
             ),
             const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Photo ${index + 1}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Re-crop photo',
-                            onPressed: disabled ? null : onReplace,
-                            icon: const Icon(Icons.crop, size: 20),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          IconButton(
-                            tooltip: 'Remove photo',
-                            onPressed: disabled ? null : onRemove,
-                            icon: const Icon(Icons.close, size: 20, color: Color(0xFFDC2626)),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
-                      ),
-                    ],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Photo ${index + 1}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF111827),
                   ),
-                  Row(
-                    children: [
-                      _StepperButton(
-                        symbol: '−',
-                        onPressed: () => onChangeCopies(item.copies - 1),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${item.copies} ${item.copies == 1 ? 'copy' : 'copies'}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF111827),
-                          ),
-                        ),
-                      ),
-                      _StepperButton(
-                        symbol: '+',
-                        onPressed: () => onChangeCopies(item.copies + 1),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  '35 × 45 mm',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                ),
+                Text(
+                  '${item.copies} ${item.copies == 1 ? 'copy' : 'copies'} selected',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF4B5563)),
+                ),
+              ],
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          children: presets.map((preset) {
-            final active = item.copies == preset;
-            return ChoiceChip(
-              label: Text('$preset'),
-              selected: active,
-              onSelected: (_) => onChangeCopies(preset),
-              selectedColor: const Color(0xFFDBEAFE),
-              visualDensity: VisualDensity.compact,
-              labelStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: active ? const Color(0xFF1D4ED8) : const Color(0xFF374151),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                initialValue: item.copies,
+                isDense: true,
+                decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                  ),
+                ),
+                items: options
+                    .map(
+                      (count) => DropdownMenuItem<int>(
+                        value: count,
+                        child: Text(
+                          '$count ${count == 1 ? 'copy' : 'copies'}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: disabled
+                    ? null
+                    : (val) {
+                        if (val != null) onChangeCopies(val);
+                      },
               ),
-            );
-          }).toList(),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: disabled ? null : onReplace,
+              icon: const Icon(Icons.crop, size: 17),
+              label: const Text('Crop'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1F2937),
+                backgroundColor: const Color(0xFFF3F4F6),
+                side: const BorderSide(color: Color(0xFFE5E7EB)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: disabled ? null : onRemove,
+              icon: const Icon(Icons.delete_outline, size: 17),
+              label: const Text('Remove'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFDC2626),
+                backgroundColor: const Color(0xFFFEE2E2),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -504,15 +599,20 @@ class _SectionCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1F2937),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1F2937),
+                  ),
                 ),
               ),
-              ?trailing,
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
             ],
           ),
           const SizedBox(height: 12),
@@ -528,12 +628,14 @@ class _BigButton extends StatelessWidget {
     required this.label,
     required this.color,
     required this.onPressed,
+    this.icon,
     this.loading = false,
   });
 
   final String label;
   final Color color;
   final VoidCallback? onPressed;
+  final IconData? icon;
   final bool loading;
 
   @override
@@ -557,45 +659,24 @@ class _BigButton extends StatelessWidget {
                 color: Colors.white,
               ),
             )
-          : Text(
-              label,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ],
             ),
     );
   }
 }
 
-class _StepperButton extends StatelessWidget {
-  const _StepperButton({required this.symbol, required this.onPressed});
-
-  final String symbol;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: 44,
-        height: 40,
-        decoration: BoxDecoration(
-          color: const Color(0xFFE5E7EB),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          symbol,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF111827),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.update});
