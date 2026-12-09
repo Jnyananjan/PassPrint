@@ -40,7 +40,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
 
   final ImagePicker _picker = ImagePicker();
   Uint8List? _croppedBytes;
-  int _photoCount = 6;
+  int _photoCount = 1;
   String? _busyAction;
 
   Future<void> _pickAndCrop(ImageSource source) async {
