@@ -107,8 +107,15 @@ Future<void> downloadAndInstallApk(
       apkFile.path,
       type: 'application/vnd.android.package-archive',
     );
+    if (result.type == ResultType.permissionDenied) {
+      throw Exception(
+        'Allow "Install unknown apps" for PassPrint in Android Settings, then try again.',
+      );
+    }
     if (result.type != ResultType.done) {
-      throw Exception(result.message);
+      throw Exception(
+        '${result.message}. Note: updates only install over APKs signed with the same key.',
+      );
     }
   } finally {
     client.close();

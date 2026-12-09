@@ -195,13 +195,26 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'PassPrint',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF111827),
-                    ),
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          width: 38,
+                          height: 38,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'PassPrint',
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
+                    ],
                   ),
                   IconButton(
                     tooltip: 'Check for updates',
@@ -245,6 +258,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         Expanded(
                           child: _BigButton(
                             label: _photos.isEmpty ? 'Choose Photo' : '+ Add Photo',
+                            icon: Icons.photo_library_outlined,
                             color: const Color(0xFF2563EB),
                             onPressed:
                                 isBusy ? null : () => _addPhoto(ImageSource.gallery),
@@ -254,6 +268,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         Expanded(
                           child: _BigButton(
                             label: 'Take Photo',
+                            icon: Icons.camera_alt_outlined,
                             color: const Color(0xFF1F2937),
                             onPressed:
                                 isBusy ? null : () => _addPhoto(ImageSource.camera),
@@ -325,6 +340,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               // Step 3: Print / Save PDF
               _BigButton(
                 label: 'Print Now',
+                icon: Icons.print_outlined,
                 color: const Color(0xFF2563EB),
                 loading: _busyAction == 'print',
                 onPressed: _photos.isEmpty || isBusy ? null : _handlePrint,
@@ -332,6 +348,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
               const SizedBox(height: 10),
               _BigButton(
                 label: 'Save / Share PDF',
+                icon: Icons.picture_as_pdf_outlined,
                 color: const Color(0xFF059669),
                 loading: _busyAction == 'pdf',
                 onPressed: _photos.isEmpty || isBusy ? null : _handleSavePdf,
@@ -504,15 +521,20 @@ class _SectionCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1F2937),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1F2937),
+                  ),
                 ),
               ),
-              ?trailing,
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
             ],
           ),
           const SizedBox(height: 12),
@@ -528,12 +550,14 @@ class _BigButton extends StatelessWidget {
     required this.label,
     required this.color,
     required this.onPressed,
+    this.icon,
     this.loading = false,
   });
 
   final String label;
   final Color color;
   final VoidCallback? onPressed;
+  final IconData? icon;
   final bool loading;
 
   @override
@@ -557,9 +581,19 @@ class _BigButton extends StatelessWidget {
                 color: Colors.white,
               ),
             )
-          : Text(
-              label,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ],
             ),
     );
   }
