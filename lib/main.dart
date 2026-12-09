@@ -137,6 +137,67 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
     }
   }
 
+  Future<void> _replacePhoto(int index, ImageSource source) async {
+    try {
+      setState(() => _busyAction = 'pick');
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 100,
+      );
+      if (picked == null) return;
+
+      final bytes = await _cropFile(picked.path);
+      if (bytes == null || !mounted) return;
+      setState(() {
+        _photos[index] = _photos[index].copyWith(
+          bytes: bytes,
+          originalPath: picked.path,
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Could not load photo: $e');
+    } finally {
+      if (mounted) setState(() => _busyAction = null);
+    }
+  }
+
+  Future<void> _showCropOrChangeSheet(int index) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.crop),
+              title: const Text('Adjust crop'),
+              onTap: () => Navigator.pop(ctx, 'recrop'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose new photo'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Retake with camera'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'recrop') {
+      await _recropPhoto(index);
+    } else if (action == 'gallery') {
+      await _replacePhoto(index, ImageSource.gallery);
+    } else if (action == 'camera') {
+      await _replacePhoto(index, ImageSource.camera);
+    }
+  }
+
   void _setCopies(int index, int nextCopies) {
     setState(() {
       _photos[index] = _photos[index].copyWith(
@@ -267,7 +328,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                           copyOptions: _copyOptions,
                           disabled: isBusy,
                           onChangeCopies: (val) => _setCopies(i, val),
-                          onReplace: () => _recropPhoto(i),
+                          onReplace: () => _showCropOrChangeSheet(i),
                           onRemove: () => _removePhoto(i),
                         ),
                         if (i < _photos.length - 1) const Divider(height: 20),
