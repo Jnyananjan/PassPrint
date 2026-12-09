@@ -137,6 +137,67 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
     }
   }
 
+  Future<void> _replacePhoto(int index, ImageSource source) async {
+    try {
+      setState(() => _busyAction = 'pick');
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 100,
+      );
+      if (picked == null) return;
+
+      final bytes = await _cropFile(picked.path);
+      if (bytes == null || !mounted) return;
+      setState(() {
+        _photos[index] = _photos[index].copyWith(
+          bytes: bytes,
+          originalPath: picked.path,
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Could not load photo: $e');
+    } finally {
+      if (mounted) setState(() => _busyAction = null);
+    }
+  }
+
+  Future<void> _showCropOrChangeSheet(int index) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.crop),
+              title: const Text('Adjust crop'),
+              onTap: () => Navigator.pop(ctx, 'recrop'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose new photo'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Retake with camera'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'recrop') {
+      await _recropPhoto(index);
+    } else if (action == 'gallery') {
+      await _replacePhoto(index, ImageSource.gallery);
+    } else if (action == 'camera') {
+      await _replacePhoto(index, ImageSource.camera);
+    }
+  }
+
   void _setCopies(int index, int nextCopies) {
     setState(() {
       _photos[index] = _photos[index].copyWith(
@@ -233,7 +294,14 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                   IconButton(
                     tooltip: 'Check for updates',
                     onPressed: () => _checkUpdates(silent: false),
-                    icon: const Icon(Icons.system_update_alt, color: Color(0xFF2563EB)),
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFEEF2FF),
+                      foregroundColor: const Color(0xFF2563EB),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.update_rounded),
                   ),
                 ],
               ),
@@ -260,7 +328,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                           copyOptions: _copyOptions,
                           disabled: isBusy,
                           onChangeCopies: (val) => _setCopies(i, val),
-                          onReplace: () => _recropPhoto(i),
+                          onReplace: () => _showCropOrChangeSheet(i),
                           onRemove: () => _removePhoto(i),
                         ),
                         if (i < _photos.length - 1) const Divider(height: 20),
@@ -325,7 +393,7 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         ),
                       ),
                       items: List.generate(
-                        PassportSpec.maxPerPage,
+                        4,
                         (slot) => DropdownMenuItem<int>(
                           value: slot,
                           child: Text(
@@ -353,8 +421,12 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                         itemCount: pages.isEmpty ? 1 : pages.length,
                         onPageChanged: (page) => setState(() => _currentPage = page),
                         itemBuilder: (context, pageIdx) {
-                          final pageIndices =
-                              pages.isEmpty ? const <int>[] : pages[pageIdx];
+                          final pageIndices = pages.isNotEmpty
+                              ? pages[pageIdx]
+                              : <int>[
+                                  for (var s = 0; s < _skipSlots; s++) -1,
+                                  -2,
+                                ];
                           return Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -371,11 +443,10 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                                 mainAxisSpacing: 5,
                                 childAspectRatio: 35 / 45,
                               ),
-                              itemCount: pageIndices.isEmpty ? 1 : pageIndices.length,
+                              itemCount: pageIndices.length,
                               itemBuilder: (context, idx) {
-                                final slotIdx =
-                                    pageIndices.isEmpty ? -1 : pageIndices[idx];
-                                if (slotIdx < 0) {
+                                final slotIdx = pageIndices[idx];
+                                if (slotIdx == -1) {
                                   return Container(
                                     decoration: BoxDecoration(
                                       color: Colors.white,
@@ -385,15 +456,13 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                                       ),
                                     ),
                                     alignment: Alignment.center,
-                                    child: pageIndices.isEmpty
-                                        ? null
-                                        : const Text(
-                                            'Used',
-                                            style: TextStyle(
-                                              fontSize: 9,
-                                              color: Color(0xFF9CA3AF),
-                                            ),
-                                          ),
+                                    child: const Text(
+                                      'Used',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: Color(0xFF9CA3AF),
+                                      ),
+                                    ),
                                   );
                                 }
                                 return Container(
@@ -404,10 +473,12 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                                       width: 1,
                                     ),
                                   ),
-                                  child: Image.memory(
-                                    _photos[slotIdx].bytes,
-                                    fit: BoxFit.cover,
-                                  ),
+                                  child: slotIdx >= 0
+                                      ? Image.memory(
+                                          _photos[slotIdx].bytes,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : null,
                                 );
                               },
                             ),
@@ -454,29 +525,98 @@ class _PassPrintHomePageState extends State<PassPrintHomePage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // Step 3: Print / Save PDF
-              _BigButton(
-                label: 'Print Now',
-                icon: Icons.print_outlined,
-                color: const Color(0xFF2563EB),
-                loading: _busyAction == 'print',
-                onPressed: _photos.isEmpty || isBusy ? null : _handlePrint,
-              ),
-              const SizedBox(height: 10),
-              _BigButton(
-                label: 'Save / Share PDF',
-                icon: Icons.picture_as_pdf_outlined,
-                color: const Color(0xFF059669),
-                loading: _busyAction == 'pdf',
-                onPressed: _photos.isEmpty || isBusy ? null : _handleSavePdf,
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               const Text(
-                'Tip: In the print screen, choose A4, Glossy Photo Paper, Best/High quality, and Actual size (100%).',
+                'Tip: For Glossy/Best quality, either set it in the print dialog or tap the download button and open the PDF in your printer app (Epson/Canon/HP).',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x12000000),
+              blurRadius: 10,
+              offset: Offset(0, -2),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _photos.isEmpty ? 'Add a photo to start' : 'Ready to print',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF6B7280),
+                    ),
+                  ),
+                  Text(
+                    '$totalPhotos ${totalPhotos == 1 ? 'photo' : 'photos'}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Tooltip(
+                    message: 'Save / Share PDF',
+                    child: SizedBox(
+                      width: 52,
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed:
+                            _photos.isEmpty || isBusy ? null : _handleSavePdf,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          foregroundColor: const Color(0xFF1F2937),
+                          side: const BorderSide(color: Color(0xFFD1D5DB)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: _busyAction == 'pdf'
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.download_rounded, size: 22),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: _BigButton(
+                        label: 'Print sheet',
+                        icon: Icons.print_outlined,
+                        color: const Color(0xFF2563EB),
+                        loading: _busyAction == 'print',
+                        onPressed:
+                            _photos.isEmpty || isBusy ? null : _handlePrint,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

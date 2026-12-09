@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:passprint/app_updater.dart';
 import 'package:passprint/main.dart';
@@ -61,7 +62,7 @@ void main() {
     expect(find.text('PassPrint'), findsOneWidget);
     expect(find.text('Choose Photo'), findsOneWidget);
     expect(find.text('Take Photo'), findsOneWidget);
-    expect(find.text('Print Now'), findsOneWidget);
-    expect(find.text('Save / Share PDF'), findsOneWidget);
+    expect(find.text('Print sheet'), findsOneWidget);
+    expect(find.byIcon(Icons.download_rounded), findsOneWidget);
   });
 }

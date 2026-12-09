@@ -41,6 +41,19 @@ jobs:
           flutter analyze --no-fatal-infos
           flutter test
 
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=keystore.jks\n" \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+          fi
+
       - name: Build Android APK
         run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }}
 
@@ -57,5 +70,10 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: PassPrint v1.0.${{ github.run_number }}
-          body: Direct APK download for PassPrint v1.0.${{ github.run_number }} (35x45 mm India Passport on A4).
+          generate_release_notes: true
+          body: |
+            ## How to Install / Update
+            1. Download `app-release.apk` below (or tap **Check for updates** inside PassPrint).
+            2. Allow **Install unknown apps** if prompted.
+            3. Tip: In Android's print dialog, choose **A4**, **Glossy Photo Paper**, **Best/High quality**, and **Actual size (100%)**.
           files: build/app/outputs/flutter-apk/app-release.apk
